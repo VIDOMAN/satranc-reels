@@ -1,0 +1,49 @@
+name: uret
+on:
+  schedule:
+    - cron: "0 3 * * *"   # her gün 06:00 (Türkiye saati)
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: uret
+jobs:
+  uret:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.yayin.outputs.page_url }}
+    env:
+      DEPO: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Araçları kur
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+          pip install -q pillow zstandard
+      - name: Önceki videoları al
+        run: |
+          var=$(git ls-remote "$DEPO" veri)
+          if [ -n "$var" ]; then git clone -q --depth 1 --branch veri "$DEPO" veri
+          else git init -q veri && git -C veri remote add origin "$DEPO"; fi
+      - name: Video üret
+        run: KLASOR=veri ADET=20 python satranc_reels.py --bir-kez
+      - name: Kaydet
+        run: |
+          cd veri
+          git config user.name bot
+          git config user.email bot@users.noreply.github.com
+          git add -A
+          yeni=$(git commit-tree "$(git write-tree)" -m videolar)
+          git push -qf origin "$yeni:refs/heads/veri"
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: veri/panel
+      - id: yayin
+        uses: actions/deploy-pages@v5
